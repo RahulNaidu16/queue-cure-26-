@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Queue Cure '26</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,sans-serif;background:#f5f5f5;min-height:100vh;color:#1a1a1a}
+    .tab-bar{display:flex;background:#fff;border-bottom:1px solid #e5e5e5;padding:0 1.25rem;gap:0;align-items:center}
+    .tab{padding:12px 20px;font-size:14px;font-weight:500;color:#666;cursor:pointer;border-bottom:2px solid transparent;background:transparent;border-left:none;border-right:none;border-top:none;transition:color .15s,border-color .15s}
+    .tab.active{color:#111;border-bottom-color:#111}
+    .live{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:#888}
+    .dot{width:7px;height:7px;border-radius:50%;background:#22c55e;animation:pulse 1.5s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+    .pane{display:none;padding:1.25rem;max-width:900px;margin:0 auto}
+    .pane.active{display:block}
+    .stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:1rem}
+    .stat-box{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:14px;text-align:center}
+    .stat-num{font-size:28px;font-weight:500;color:#111}
+    .stat-num.blue{color:#185FA5}
+    .stat-lbl{font-size:12px;color:#888;margin-top:4px}
+    .rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+    @media(max-width:540px){.rec-grid{grid-template-columns:1fr}.stat-row{grid-template-columns:repeat(2,1fr)}}
+    .card{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:1.25rem}
+    .card-title{font-size:12px;font-weight:500;color:#888;text-transform:uppercase;letter-spacing:.05em;margin-bottom:1rem}
+    label{font-size:13px;color:#555;display:block;margin-bottom:4px}
+    input[type=text],input[type=number],select{width:100%;padding:8px 10px;font-size:14px;border:1px solid #ddd;border-radius:8px;background:#fff;color:#111;margin-bottom:10px;outline:none}
+    input:focus,select:focus{border-color:#185FA5;box-shadow:0 0 0 3px rgba(24,95,165,.1)}
+    .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:8px;border:1px solid #ddd;background:#fff;color:#111;font-size:13px;font-weight:500;cursor:pointer;transition:background .12s,transform .08s;width:100%;justify-content:center}
+    .btn:hover{background:#f5f5f5}
+    .btn:active{transform:scale(.98)}
+    .btn-primary{background:#185FA5;color:#fff;border-color:#185FA5;margin-bottom:10px}
+    .btn-primary:hover{background:#0C447C}
+    .btn-reset{color:#A32D2D;border-color:#F09595}
+    .queue-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;margin-top:1rem}
+    .q-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:#f9f9f9}
+    .tok{font-size:14px;font-weight:500;min-width:36px;padding:4px 8px;border-radius:6px;background:#fff;border:1px solid #ddd;text-align:center}
+    .tok.active{background:#185FA5;color:#fff;border-color:#185FA5}
+    .q-name{flex:1;font-size:14px}
+    .q-reason{font-size:12px;color:#888}
+    .q-wait{font-size:12px;color:#888;white-space:nowrap}
+    .rm-btn{font-size:12px;color:#888;cursor:pointer;padding:4px 8px;border:1px solid #e5e5e5;border-radius:6px;background:transparent}
+    .rm-btn:hover{background:#fff}
+    .empty{text-align:center;padding:2rem;color:#aaa;font-size:14px}
+    /* Patient view */
+    .pat-wrap{max-width:420px;margin:0 auto}
+    .now-card{text-align:center;padding:2rem 1.5rem}
+    .now-lbl{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+    .now-num{font-size:72px;font-weight:500;color:#185FA5;line-height:1}
+    .now-name{font-size:14px;color:#888;margin-top:6px}
+    .track-row{display:flex;gap:8px;margin-bottom:1rem}
+    .track-row input{flex:1;margin-bottom:0;font-size:15px}
+    .track-btn{padding:9px 16px;border-radius:8px;background:#185FA5;color:#fff;border:none;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+    .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+    .info-box{background:#f5f5f5;border-radius:8px;padding:14px;text-align:center}
+    .info-num{font-size:24px;font-weight:500;color:#111}
+    .info-lbl{font-size:12px;color:#888;margin-top:2px}
+    .prog-wrap{background:#eee;border-radius:20px;height:8px;overflow:hidden;margin-bottom:1rem}
+    .prog-fill{height:100%;background:#185FA5;border-radius:20px;transition:width .6s}
+    .tl-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0f0f0}
+    .tl-row:last-child{border:none}
+    .tl-tok{font-size:13px;font-weight:500;min-width:42px;color:#888}
+    .tl-bar{flex:1;background:#eee;height:6px;border-radius:3px;overflow:hidden}
+    .tl-fill{height:100%;border-radius:3px;background:#ddd}
+    .tl-fill.active{background:#185FA5}
+    .tl-fill.done{background:#1D9E75}
+    .tl-eta{font-size:12px;color:#888;min-width:56px;text-align:right}
+    .toast{display:none;padding:10px 14px;border-radius:8px;background:#E1F5EE;border:1px solid #5DCAA5;color:#085041;font-size:13px;margin-bottom:12px}
+    .toast.show{display:block}
+    .notif{position:fixed;bottom:16px;right:16px;padding:10px 16px;border-radius:10px;background:#fff;border:1px solid #e5e5e5;font-size:13px;color:#111;opacity:0;transition:opacity .3s;pointer-events:none;z-index:99}
+    .notif.show{opacity:1}
+  </style>
+</head>
+<body>
+
+<div class="tab-bar">
+  <button class="tab active" onclick="switchTab('rec')" id="tab-rec">Receptionist</button>
+  <button class="tab" onclick="switchTab('pat')" id="tab-pat">Patient waiting room</button>
+  <span class="live"><span class="dot"></span> live</span>
+</div>
+
+<!-- RECEPTIONIST PANE -->
+<div class="pane active" id="pane-rec">
+  <div class="stat-row">
+    <div class="stat-box"><div class="stat-num blue" id="r-current">—</div><div class="stat-lbl">Token being seen</div></div>
+    <div class="stat-box"><div class="stat-num" id="r-waiting">0</div><div class="stat-lbl">Waiting</div></div>
+    <div class="stat-box"><div class="stat-num" id="r-done">0</div><div class="stat-lbl">Done today</div></div>
+    <div class="stat-box"><div class="stat-num" id="r-avg">10</div><div class="stat-lbl">Avg min/patient</div></div>
+  </div>
+
+  <div class="rec-grid">
+    <div class="card">
+      <div class="card-title">Add patient</div>
+      <label>Patient name</label>
+      <input type="text" id="pat-name" placeholder="e.g. Rahul Sharma"/>
+      <label>Reason</label>
+      <select id="pat-reason">
+        <option value="General">General</option>
+        <option value="Follow-up">Follow-up</option>
+        <option value="Vaccination">Vaccination</option>
+        <option value="Lab result">Lab result</option>
+        <option value="Acute pain">Acute pain</option>
+      </select>
+      <button class="btn btn-primary" onclick="addPatient()">+ Add to queue</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Controls</div>
+      <label>Avg. consultation time (min)</label>
+      <input type="number" id="avg-time" value="10" min="1" max="60" oninput="updateAvg(this.value)" style="margin-bottom:16px"/>
+      <button class="btn btn-primary" onclick="callNext()">&#9654; Call next token</button>
+      <button class="btn btn-reset" onclick="resetQueue()">&#8635; Reset queue</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1rem">
+    <div class="card-title">Queue</div>
+    <div class="queue-list" id="queue-list">
+      <div class="empty">No patients yet</div>
+    </div>
+  </div>
+</div>
+
+<!-- PATIENT PANE -->
+<div class="pane" id="pane-pat">
+  <div class="pat-wrap">
+    <div class="toast" id="toast">Your token is next — please get ready!</div>
+
+    <div class="card now-card" style="margin-bottom:1rem">
+      <div class="now-lbl">Now serving</div>
+      <div class="now-num" id="p-current">—</div>
+      <div class="now-name" id="p-name">Waiting to start</div>
+    </div>
+
+    <div class="track-row">
+      <input type="number" id="my-tok" placeholder="Enter your token number" min="1"/>
+      <button class="track-btn" onclick="trackToken()">Track</button>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-box"><div class="info-num" id="p-ahead">—</div><div class="info-lbl">ahead of you</div></div>
+      <div class="info-box"><div class="info-num" id="p-eta">—</div><div class="info-lbl">est. wait</div></div>
+    </div>
+
+    <div class="prog-wrap"><div class="prog-fill" id="p-prog" style="width:0%"></div></div>
+
+    <div class="card">
+      <div class="card-title">Queue snapshot</div>
+      <div id="p-timeline"><div class="empty">No queue data yet</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+  const socket = io();
+  let state = { queue:[], currentToken:null, currentName:'', tokenCounter:0, done:0, avgMinutes:10 };
+  let myToken = null;
+
+  socket.on('queue:state', (s) => {
+    state = s;
+    checkAlert();
+    renderAll();
+  });
+
+  socket.on('error:empty-queue', () => showNotif('Queue is empty'));
+
+  function addPatient() {
+    const name = document.getElementById('pat-name').value.trim();
+    if (!name) { shake(document.getElementById('pat-name')); return; }
+    socket.emit('patient:added', { name, reason: document.getElementById('pat-reason').value });
+    document.getElementById('pat-name').value = '';
+  }
+
+  function callNext() { socket.emit('next:called'); }
+
+  function updateAvg(v) { socket.emit('avgtime:updated', { minutes: parseInt(v) || 10 }); }
+
+  function resetQueue() {
+    if (!confirm('Reset the entire queue?')) return;
+    socket.emit('queue:reset');
+    myToken = null;
+    document.getElementById('my-tok').value = '';
+  }
+
+  function removePatient(token) { socket.emit('patient:removed', { token }); }
+
+  function trackToken() {
+    const v = parseInt(document.getElementById('my-tok').value);
+    if (!v) return;
+    myToken = v;
+    renderAll();
+  }
+
+  function checkAlert() {
+    if (!myToken) return;
+    const pos = state.queue.findIndex(p => p.token === myToken);
+    const toast = document.getElementById('toast');
+    if (pos === 0) { toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 6000); }
+    else if (state.currentToken === myToken) {
+      document.getElementById('toast').textContent = 'Token #' + myToken + ' — that\'s you! Please proceed.';
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 8000);
+    }
+  }
+
+  function switchTab(id) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+    document.getElementById('tab-' + id).classList.add('active');
+    document.getElementById('pane-' + id).classList.add('active');
+  }
+
+  function renderAll() {
+    document.getElementById('r-current').textContent = state.currentToken ? '#' + state.currentToken : '—';
+    document.getElementById('r-waiting').textContent = state.queue.length;
+    document.getElementById('r-done').textContent = state.done;
+    document.getElementById('r-avg').textContent = state.avgMinutes;
+
+    const list = document.getElementById('queue-list');
+    if (!state.queue.length) { list.innerHTML = '<div class="empty">No patients waiting</div>'; }
+    else {
+      list.innerHTML = state.queue.map((p, i) => `
+        <div class="q-item">
+          <span class="tok">#${p.token}</span>
+          <span class="q-name">${esc(p.name)} <span class="q-reason">${esc(p.reason)}</span></span>
+          <span class="q-wait">${i === 0 ? 'next' : '~' + (i * state.avgMinutes) + ' min'}</span>
+          <button class="rm-btn" onclick="removePatient(${p.token})">✕</button>
+        </div>`).join('');
+    }
+
+    document.getElementById('p-current').textContent = state.currentToken ? '#' + state.currentToken : '—';
+    document.getElementById('p-name').textContent = state.currentName || 'Waiting to start';
+
+    const pos = myToken ? state.queue.findIndex(p => p.token === myToken) : -1;
+    const isSeen = myToken && state.currentToken === myToken;
+    if (isSeen) {
+      document.getElementById('p-ahead').textContent = '0';
+      document.getElementById('p-eta').textContent = 'Now!';
+    } else if (myToken && pos >= 0) {
+      document.getElementById('p-ahead').textContent = pos;
+      document.getElementById('p-eta').textContent = pos === 0 ? 'Next' : (pos * state.avgMinutes) + ' min';
+    } else {
+      document.getElementById('p-ahead').textContent = '—';
+      document.getElementById('p-eta').textContent = '—';
+    }
+
+    const total = state.tokenCounter;
+    const done = state.done + (state.currentToken ? 1 : 0);
+    document.getElementById('p-prog').style.width = total > 0 ? Math.round((done/total)*100) + '%' : '0%';
+
+    const tl = document.getElementById('p-timeline');
+    const rows = [];
+    if (state.currentToken) rows.push({ token: state.currentToken, name: state.currentName, status: 'active', eta: 'Seeing now' });
+    state.queue.slice(0, 7).forEach((p, i) => rows.push({ token: p.token, name: p.name, status: 'waiting', eta: '~' + ((i+1)*state.avgMinutes) + ' min' }));
+    if (!rows.length) { tl.innerHTML = '<div class="empty">No queue data yet</div>'; return; }
+    tl.innerHTML = rows.map(r => {
+      const w = r.status === 'active' ? 100 : 30;
+      const isMe = myToken && r.token === myToken;
+      return `<div class="tl-row" style="${isMe ? 'background:#E6F1FB;margin:0 -1.25rem;padding:8px 1.25rem' : ''}">
+        <span class="tl-tok" style="${isMe ? 'color:#185FA5' : ''}">#${r.token}${isMe ? ' ★' : ''}</span>
+        <div class="tl-bar"><div class="tl-fill ${r.status}" style="width:${w}%"></div></div>
+        <span class="tl-eta">${r.eta}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function showNotif(msg) {
+    const el = document.getElementById('notif');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function shake(el) {
+    el.style.transition = 'transform .1s';
+    el.style.transform = 'translateX(6px)';
+    setTimeout(() => { el.style.transform = 'translateX(-6px)'; setTimeout(() => el.style.transform = '', 100); }, 100);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+</script>
+</body>
+</html>
